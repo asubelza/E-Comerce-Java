@@ -1,0 +1,15 @@
+# Propietarios del código
+# Los propietarios serán solicitados para revisión en PRs
+
+# reviewers principales
+* @asubelza
+
+# Frontend
+# src/main/frontend/ @frontend-team
+
+# Backend
+# src/main/java/ @asubelza
+
+# DevOps
+# .github/ @asubelza
+# docker-compose.yml @asubelza

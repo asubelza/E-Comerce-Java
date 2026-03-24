@@ -1,0 +1,154 @@
+# ==============================================
+# DOCKER COMPOSE - E-COMMERCE TEMPLATE
+# ==============================================
+# Uso: docker-compose up -d
+# ==============================================
+
+services:
+  # ------------------------------------------
+  # Base de datos PostgreSQL
+  # ------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecommerce-postgres
+    restart: unless-stopped
+    
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+    
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    
+    volumes:
+      # Persistencia de datos
+      - postgres_data:/var/lib/postgresql/data
+      # Scripts de inicialización (opcional)
+      - ./docker/init-scripts:/docker-entrypoint-initdb.d:ro
+    
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ecommerce}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    
+    networks:
+      - ecommerce-network
+    
+    # Límites de recursos
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  # ------------------------------------------
+  # Backend API (Spring Boot)
+  # ------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ecommerce-api
+    restart: unless-stopped
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+    
+    environment:
+      # Configuración de la aplicación
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SERVER_PORT: 8080
+      
+      # Base de datos
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ecommerce}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+      SPRING_DATASOURCE_DRIVER-CLASS-NAME: org.postgresql.Driver
+      
+      # JPA/Hibernate
+      SPRING_JPA_HIBERNATE_DDL-AUTO: ${JPA_DDL_AUTO:-update}
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
+      SPRING_JPA_SHOW_SQL: ${JPA_SHOW_SQL:-false}
+      
+      # JWT (genera una nueva clave con: openssl rand -base64 32)
+      JWT_SECRET: ${JWT_SECRET:-ZnJhc2VIZWFkcnNIZWNyZXRha2VzMDY0Yml0c3NlY3JldGtleXRoYXRpc2F0bGVhc3QyNTZiaXRz}
+      JWT_EXPIRATION: 86400000
+      JWT_REFRESH_EXPIRATION: 604800000
+      
+      # Configuración de JVM
+      JAVA_OPTS: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+    
+    ports:
+      - "${API_PORT:-8080}:8080"
+    
+    volumes:
+      - ./src:/app/src
+      - ./pom.xml:/app/pom.xml
+      - ./mvnw:/app/mvnw
+      - ./.mvn:/app/.mvn
+    
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    
+    networks:
+      - ecommerce-network
+    
+    # Límites de recursos
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # ------------------------------------------
+  # pgAdmin (Administración de PostgreSQL) - OPCIONAL
+  # Descomenta la sección si necesitas interfaz gráfica
+  # ------------------------------------------
+  # pgadmin:
+  #   image: dpage/pgadmin4:latest
+  #   container_name: ecommerce-pgadmin
+  #   restart: unless-stopped
+  #   
+  #   environment:
+  #     PGADMIN_DEFAULT_EMAIL: admin@admin.com
+  #     PGADMIN_DEFAULT_PASSWORD: admin123
+  #     PGADMIN_SERVER_PORT: 80
+  #   
+  #   ports:
+  #     - "5050:80"
+  #   
+  #   volumes:
+  #     - pgadmin_data:/var/lib/pgadmin
+  #   
+  #   depends_on:
+  #     - postgres
+  #   
+  #   networks:
+  #     - ecommerce-network
+
+# ==============================================
+# VOLUMENES
+# ==============================================
+volumes:
+  postgres_data:
+    driver: local
+  # pgadmin_data:
+  #   driver: local
+
+# ==============================================
+# REDES
+# ==============================================
+networks:
+  ecommerce-network:
+    driver: bridge
+    name: ecommerce-network
